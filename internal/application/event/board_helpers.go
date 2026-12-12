@@ -67,6 +67,32 @@ func BuildBoardCardsWith(t *eventdomain.Event, divs []*divisionDomain.Division, 
 		return "Open Bracket"
 	}
 
+	// Built ahead of the "actual matches" pass below (not just the virtual
+	// one it originally served) so a real, not-yet-started group match can
+	// also carry its ITTF round. Skipped once finished for the same reason
+	// as step 2: a live-recomputed projection can diverge from what was
+	// really played after an upset.
+	groupRoundByKey := map[string]int{}
+	if t.Status != eventdomain.StatusFinished {
+		if vm == nil {
+			vm = bracket.BuildBracket(t, divs, nil)
+		}
+		for _, dv := range vm.Divisions {
+			for _, mv := range dv.RoundRobinMatches {
+				if mv.Player1 != nil && mv.Player2 != nil && mv.Round > 0 {
+					groupRoundByKey[groupRoundKey(mv.Player1.ID, mv.Player2.ID)] = mv.Round
+				}
+			}
+			for _, g := range dv.Groups {
+				for _, mv := range g.Matches {
+					if mv.Player1 != nil && mv.Player2 != nil && mv.Round > 0 {
+						groupRoundByKey[groupRoundKey(mv.Player1.ID, mv.Player2.ID)] = mv.Round
+					}
+				}
+			}
+		}
+	}
+
 	// 1. Process actual matches in database
 	for i := range t.Matches {
 		m := &t.Matches[i]
@@ -98,21 +124,27 @@ func BuildBoardCardsWith(t *eventdomain.Event, divs []*divisionDomain.Division, 
 		}
 
 		card := BoardCard{
-			MatchID:           m.ID,
-			UpdatedAt:         m.UpdatedAt,
-			Status:            m.Status,
-			Stage:             m.Stage,
-			BestOf:            t.GetEffectiveStageRule(m.Stage).BestOf,
-			PlayerAName:       nameOf(m.TeamA),
-			PlayerBName:       nameOf(m.TeamB),
-			P1Id:              idOf(m.TeamA),
-			P2Id:              idOf(m.TeamB),
-			TableNumber:       m.TableNumber,
-			ScoreA:            m.ScoreA(),
-			ScoreB:            m.ScoreB(),
-			LiveSet:           m.LiveSet(),
-			Pin:               m.Pin,
-			RoundNumber:       m.RoundNumber,
+			MatchID:     m.ID,
+			UpdatedAt:   m.UpdatedAt,
+			Status:      m.Status,
+			Stage:       m.Stage,
+			BestOf:      t.GetEffectiveStageRule(m.Stage).BestOf,
+			PlayerAName: nameOf(m.TeamA),
+			PlayerBName: nameOf(m.TeamB),
+			P1Id:        idOf(m.TeamA),
+			P2Id:        idOf(m.TeamB),
+			TableNumber: m.TableNumber,
+			ScoreA:      m.ScoreA(),
+			ScoreB:      m.ScoreB(),
+			LiveSet:     m.LiveSet(),
+			Pin:         m.Pin,
+			RoundNumber: m.RoundNumber,
+			GroupRound: func() int {
+				if m.Stage != "group" {
+					return 0
+				}
+				return groupRoundByKey[groupRoundKey(idOf(m.TeamA), idOf(m.TeamB))]
+			}(),
 			Category:          t.EventCategory,
 			ProjectedEloWinA:  projWinA,
 			ProjectedEloLossA: projLossA,
@@ -155,9 +187,6 @@ func BuildBoardCardsWith(t *eventdomain.Event, divs []*divisionDomain.Division, 
 	// matchExists() then can't find them and they'd show up as phantom "scheduled"
 	// matches even though the division already has a champion.
 	if t.Status != eventdomain.StatusFinished {
-		if vm == nil {
-			vm = bracket.BuildBracket(t, divs, nil)
-		}
 		for _, dv := range vm.Divisions {
 			if vm.Format == "round_robin" {
 				for _, mv := range dv.RoundRobinMatches {
@@ -176,6 +205,7 @@ func BuildBoardCardsWith(t *eventdomain.Event, divs []*divisionDomain.Division, 
 								GroupName:    groupName,
 								DivisionName: dv.Name,
 								Category:     t.EventCategory,
+								GroupRound:   mv.Round,
 							})
 						}
 					}
@@ -197,6 +227,7 @@ func BuildBoardCardsWith(t *eventdomain.Event, divs []*divisionDomain.Division, 
 									GroupName:    shortGroupName(g.Name),
 									DivisionName: dv.Name,
 									Category:     t.EventCategory,
+									GroupRound:   mv.Round,
 								})
 							}
 						}
@@ -324,11 +355,21 @@ func BuildBoardCardsWith(t *eventdomain.Event, divs []*divisionDomain.Division, 
 				}
 				sum := t1.UnixNano() + t2.UnixNano()
 
-				// Primary sort: lowest max matches played (so everyone plays at least one game before others play their second)
-				// Secondary sort: lowest penalty time (longest rested)
-				// Tertiary sort: lowest sum of activity times
+				// Primary sort: an earlier ITTF group round (so a group's round 2
+				// never gets called before its round 1 is all under way)
+				// Secondary sort: lowest max matches played (so everyone plays at
+				// least one game before others play their second)
+				// Tertiary sort: lowest penalty time (longest rested)
+				// Quaternary sort: lowest sum of activity times
 
-				if bestIdx == -1 || maxMp < bestMatchesPlayed {
+				if bestIdx == -1 || earlierGroupRound(c, (*pool)[bestIdx]) {
+					bestIdx = i
+					bestMatchesPlayed = maxMp
+					bestPenalty = penalty
+					bestSum = sum
+				} else if earlierGroupRound((*pool)[bestIdx], c) {
+					// The current best already has the earlier round; keep it.
+				} else if maxMp < bestMatchesPlayed {
 					bestIdx = i
 					bestMatchesPlayed = maxMp
 					bestPenalty = penalty
@@ -539,6 +580,25 @@ func BuildEventTables(numTables int, inProgress []BoardCard) []TableVM {
 		tables[i-1] = TableVM{Number: i, IsUsed: used[i]}
 	}
 	return WithMatches(tables, inProgress)
+}
+
+// groupRoundKey is an order-independent key for a pair of player IDs, used to
+// look up a match's ITTF group round regardless of which side is A or B.
+func groupRoundKey(p1ID, p2ID string) string {
+	if p1ID > p2ID {
+		p1ID, p2ID = p2ID, p1ID
+	}
+	return p1ID + "|" + p2ID
+}
+
+// earlierGroupRound reports whether a's ITTF group round should be scheduled
+// before b's. A card with no round (0: not a group-stage match, or one whose
+// round couldn't be resolved) never sorts earlier.
+func earlierGroupRound(a, b BoardCard) bool {
+	if a.GroupRound == 0 || b.GroupRound == 0 {
+		return false
+	}
+	return a.GroupRound < b.GroupRound
 }
 
 // SortBoardCards sorts a slice of BoardCards alphabetically by PlayerAName for stable ordering.

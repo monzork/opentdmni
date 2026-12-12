@@ -36,3 +36,11 @@ func SplitKnockoutRoundsForTest(rounds []Round) (left, right, center []Round) {
 }
 
 func StageNameForCountForTest(pairCount, tier int) string { return stageNameForCount(pairCount, tier) }
+
+// RoundRobinPairForTest aliases the unexported roundRobinPair so external
+// tests can read I/J/Round off RoundRobinOrderForTest's result.
+type RoundRobinPairForTest = roundRobinPair
+
+func RoundRobinOrderForTest(n int) []RoundRobinPairForTest {
+	return roundRobinOrder(n)
+}

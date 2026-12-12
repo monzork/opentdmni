@@ -13,37 +13,39 @@ func buildStandings(players []*player.Player, matches []event.Match) []PlayerSta
 	return event.BuildStandings(players, matches)
 }
 
+// buildRRMatches lists every pairing of players once, in the ITTF
+// round-robin order (see roundRobinOrder): seed 1 meets the last seed first,
+// working inward so the top two seeds meet only in the final round.
 func buildRRMatches(t *event.Event, divID string, players []*player.Player, stage string) []Match {
 	var results []Match
 	bestOf := getBestOfForStage(t, stage, divID)
-	for i := 0; i < len(players); i++ {
-		for j := i + 1; j < len(players); j++ {
-			p1 := players[i]
-			p2 := players[j]
-			var found *event.Match
-			for k := range t.Matches {
-				m := t.Matches[k]
-				if m.TeamMatchID != nil {
-					continue
-				}
-				if m.Stage != stage {
-					continue
-				}
-				if len(m.TeamA) > 0 && len(m.TeamB) > 0 {
-					if (m.TeamA[0].ID == p1.ID && m.TeamB[0].ID == p2.ID) || (m.TeamA[0].ID == p2.ID && m.TeamB[0].ID == p1.ID) {
-						found = &t.Matches[k]
-						break
-					}
+	for _, rr := range roundRobinOrder(len(players)) {
+		p1 := players[rr.I]
+		p2 := players[rr.J]
+		var found *event.Match
+		for k := range t.Matches {
+			m := t.Matches[k]
+			if m.TeamMatchID != nil {
+				continue
+			}
+			if m.Stage != stage {
+				continue
+			}
+			if len(m.TeamA) > 0 && len(m.TeamB) > 0 {
+				if (m.TeamA[0].ID == p1.ID && m.TeamB[0].ID == p2.ID) || (m.TeamA[0].ID == p2.ID && m.TeamB[0].ID == p1.ID) {
+					found = &t.Matches[k]
+					break
 				}
 			}
-			results = append(results, Match{
-				Player1: p1,
-				Player2: p2,
-				Match:   found,
-				Stage:   stage,
-				BestOf:  bestOf,
-			})
 		}
+		results = append(results, Match{
+			Player1: p1,
+			Player2: p2,
+			Match:   found,
+			Stage:   stage,
+			BestOf:  bestOf,
+			Round:   rr.Round,
+		})
 	}
 	return results
 }

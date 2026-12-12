@@ -7,26 +7,29 @@ import (
 )
 
 type BoardCard struct {
-	MatchID            string
-	Status             eventdomain.Status
-	Stage              string
-	BestOf             int
-	PlayerAName        string
-	PlayerBName        string
-	P1Id               string
-	P2Id               string
-	TableNumber        *int
-	ScoreA             int
-	ScoreB             int
-	Pin                string
-	GroupName          string
-	DivisionName       string
-	P1InMatch          bool
-	P2InMatch          bool
-	EventID            string
-	TournamentName     string
-	QueuePosition      int
-	RoundNumber        int
+	MatchID        string
+	Status         eventdomain.Status
+	Stage          string
+	BestOf         int
+	PlayerAName    string
+	PlayerBName    string
+	P1Id           string
+	P2Id           string
+	TableNumber    *int
+	ScoreA         int
+	ScoreB         int
+	Pin            string
+	GroupName      string
+	DivisionName   string
+	P1InMatch      bool
+	P2InMatch      bool
+	EventID        string
+	TournamentName string
+	QueuePosition  int
+	RoundNumber    int
+	// GroupRound is this match's round in its group's ITTF round-robin
+	// order (1-indexed); 0 for a match with no such round (knockout, teams).
+	GroupRound         int
 	Category           string
 	EstimatedStartTime *time.Time
 	UpdatedAt          *time.Time // last change to the match, to list the latest finished first

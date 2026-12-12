@@ -95,6 +95,10 @@ type Match struct {
 	Match   *event.Match
 	Stage   string
 	BestOf  int
+	// Round is this pairing's round in the group/round-robin's ITTF circle
+	// order (1-indexed); 0 for a match that isn't part of a round-robin
+	// (e.g. a knockout match built elsewhere).
+	Round int
 }
 
 type Round struct {
