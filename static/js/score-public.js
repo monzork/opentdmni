@@ -73,8 +73,8 @@ function updatePublicSetVisibility() {
     return !hasInvalidSet;
 }
 
-// Forfeit (modal form only): fill 11-0 for only the sets needed to win (same as
-// the admin form), flag the submission, and go through the normal confirm modal.
+// Forfeit: fill 11-0 for only the sets needed to win (same as the admin
+// form), flag the submission, and go through the normal confirm modal.
 // Editing any score afterwards drops the flag so a hand-typed result is never a
 // forfeit.
 function applyPublicForfeit(forfeitingTeam) {

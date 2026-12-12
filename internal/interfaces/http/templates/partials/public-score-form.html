@@ -44,12 +44,10 @@
     <div id="public-score-set-error" role="alert" class="hidden text-xs text-red-400 mb-2 font-mono text-center"></div>
     <div id="public-score-result" role="alert" class="empty:hidden text-sm text-red-400 mb-2 font-mono text-center"></div>
 
-    {{if $.Modal}}
     <div class="flex gap-2">
         <button type="button" onclick="applyPublicForfeit('A')" class="btn-forfeit">{{t $v.T "score_form.forfeit"}} A</button>
         <button type="button" onclick="applyPublicForfeit('B')" class="btn-forfeit">{{t $v.T "score_form.forfeit"}} B</button>
     </div>
-    {{end}}
 
     <div class="flex gap-3">
         {{if $.Modal}}
