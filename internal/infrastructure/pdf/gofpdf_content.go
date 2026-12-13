@@ -136,7 +136,11 @@ func BuildTournamentPdfContent(pdf *fpdf.Fpdf, t *event.Event, divs []*division.
 	}
 	var divsToCheck []divisionToCheck
 
-	if t.SkipElo || len(divs) == 0 {
+	// Same rule as bracket.BuildBracket, so the report matches the web bracket.
+	genderBandsUnusable := t.UseGenderDivisions && t.EventCategory != "men" && t.EventCategory != "women"
+	unsplit := t.SkipElo || t.SkipDivisionSplit || genderBandsUnusable || t.Format == "single_division_multiple_brackets"
+
+	if unsplit || len(divs) == 0 {
 		var pList []*player.Player
 		if t.Type == "teams" || t.Type == "doubles" || t.Type == "mixed_doubles" {
 			for _, team := range t.Teams {
@@ -1086,7 +1090,7 @@ func BuildTournamentPdfContent(pdf *fpdf.Fpdf, t *event.Event, divs []*division.
 		pdf.CellFormat(90, 8, tr(L(lang, "Avg. Starting Elo: "))+fmt.Sprintf("%.1f", t.Metrics.AverageEloAtStart), "1", 1, "L", true, 0, "")
 
 		// Division Metrics
-		if len(t.Metrics.DivisionMetrics) > 0 {
+		if !unsplit && len(t.Metrics.DivisionMetrics) > 0 {
 			pdf.Ln(4)
 			pdf.SetFont("Arial", "B", 9)
 			pdf.CellFormat(0, 8, tr(L(lang, "Metrics by Division")), "", 1, "L", false, 0, "")
