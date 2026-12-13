@@ -111,7 +111,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        job: [0, 1, 2]
+        job: [0, 1, 2, 3]
     steps:
       - uses: actions/checkout@v4
 
@@ -132,6 +132,7 @@ jobs:
 
       # scripts/test.sh shards the (otherwise single-process) handler package
       # across cores, which measured faster than one `go test -race ./internal/...`.
+      # Job 0 runs every other package; jobs 1-3 run two handler shards each.
       # The exhaustive single-threaded sweeps are skipped (they run in the
       # coverage job and give the detector no concurrency to look at): with them
       # the job took ~250s instead of ~70s.
@@ -142,7 +143,7 @@ jobs:
       - name: Test with -race
         env:
           SHARDS: 6
-          JOBS: 3
+          JOBS: 4
           JOB: ${{ matrix.job }}
         run: scripts/test.sh -race -skip 'TestKnockoutSeeds_|TestChampionshipSimulation|TestPagesSurviveDatabaseFailures'
 

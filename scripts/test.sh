@@ -7,7 +7,7 @@
 #   scripts/test.sh                 # plain run
 #   scripts/test.sh -race           # any `go test` flags are passed through
 #   SHARDS=4 scripts/test.sh -race
-#   SHARDS=6 JOBS=3 JOB=1 scripts/test.sh -race   # CI: this runner takes shards 1 and 4
+#   SHARDS=6 JOBS=4 JOB=1 scripts/test.sh -race   # CI: this runner takes shards 0 and 3
 #
 # No coverage here: profiles from separate processes would need merging. The
 # coverage gate is `go test ./internal/... -covermode=atomic -coverprofile=...`.
@@ -49,8 +49,8 @@ for i in "${!ordered[@]}"; do
   names[$s]+="${names[$s]:+|}${ordered[$i]}"
 done
 
-# JOBS/JOB split the shards across CI runners: this one runs shard s when
-# s % JOBS == JOB, and the non-handler packages only when JOB is 0.
+# JOBS/JOB split the run across CI runners. With more than one, runner 0 takes
+# the non-handler packages alone and the handler shards are dealt to the rest.
 jobs=${JOBS:-1}
 job=${JOB:-0}
 pids=()
@@ -60,7 +60,7 @@ if [ "$job" -eq 0 ]; then
   pids+=($!)
 fi
 for s in "${!names[@]}"; do
-  [ $((s % jobs)) -eq "$job" ] || continue
+  [ "$jobs" -eq 1 ] || [ $((s % (jobs - 1) + 1)) -eq "$job" ] || continue
   go test "$@" "$handler" -run "^(${names[$s]})\$" >"$log/shard$s" 2>&1 &
   pids+=($!)
 done
