@@ -221,14 +221,60 @@ func PlacementEloBonus(t *Event, divisions []*division.Division) map[string]floa
 // bonus amount so it can be persisted as a durable history entry instead of
 // just applied to the player's rating.
 func PlacementResults(t *Event, divisions []*division.Division) map[string]PlacementDetail {
+	var results map[string]PlacementDetail
 	switch t.Format {
 	case "elimination", "groups_elimination", "double_elimination":
-		return knockoutPlacementDetails(t, divisions)
+		results = knockoutPlacementDetails(t, divisions)
 	case "round_robin":
-		return roundRobinPlacementDetails(t, divisions)
+		results = roundRobinPlacementDetails(t, divisions)
 	default:
 		return nil
 	}
+	// A hand-picked field across divisions (age categories, open events) has no
+	// division of its own, so each podium player is paid by theirs.
+	if t.SkipDivisionSplit && !t.UseGenderDivisions {
+		payByOwnDivision(t, divisions, results)
+	}
+	return results
+}
+
+// payByOwnDivision replaces each bonus with the one of the player's own men's or
+// women's division. Players who fall in none keep the amount they had.
+func payByOwnDivision(t *Event, divisions []*division.Division, results map[string]PlacementDetail) {
+	for _, p := range t.Participants {
+		detail, ok := results[p.ID]
+		if !ok {
+			continue
+		}
+		divID := ownDivision(t, divisions, p)
+		if divID == "" {
+			continue
+		}
+		first, second, third := placementBonusAmounts(divisions, divID)
+		switch detail.Placement {
+		case PlacementChampion:
+			detail.BonusElo = first
+		case PlacementRunnerUp:
+			detail.BonusElo = second
+		case PlacementThird:
+			detail.BonusElo = third
+		}
+		results[p.ID] = detail
+	}
+}
+
+// ownDivision is the gender-specific division holding the player's rating, or "".
+func ownDivision(t *Event, divisions []*division.Division, p *player.Player) string {
+	elo := p.DivisionElo()
+	if t.Type == "doubles" || t.Type == "mixed_doubles" || t.Type == "teams" {
+		elo = p.DoublesElo
+	}
+	for _, d := range division.OnlyGendered(divisions) {
+		if (d.Category == "both" || d.Category == t.Type) && d.MatchesGender(p.Gender) && d.ContainsElo(elo) {
+			return d.ID
+		}
+	}
+	return ""
 }
 
 // resolveTeamSlot resolves a team-level slot to the real players it should
